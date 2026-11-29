@@ -37,8 +37,7 @@
       </form>
 
       <div
-        style="text-align:center; margin-top: 1rem; display:flex; justify-content:space-between; align-items:center; font-size:0.88rem;">
-        <a href="setup.html" style="color: var(--primary, #1e6091); text-decoration:none;">🔧 First-time setup</a>
+        style="text-align:center; margin-top: 1rem; display:flex; justify-content:center; align-items:center; font-size:0.88rem;">
         <a id="forgotPasswordBtn" href="#" onclick="openForgotPassword(event)"
           style="color: #c0392b; text-decoration:none;">🔑 Forgot Password?</a>
       </div>
@@ -457,13 +456,11 @@
                   Form link automatically.</p>
                 <div class="form-group">
                   <label>Official Google Form Link</label>
-                  <input type="text" id="officialGFormLink" value="https://forms.gle/4HqN9W8V3pXQY7Z49" readonly>
+                  <input type="text" id="officialGFormLink" value="" placeholder="Google Form link not set yet" readonly>
                 </div>
                 <div class="btn-group">
                   <button type="button" class="btn btn-outline btn-sm" id="testEmailDispatchBtn">✉️ Test Dispatch Google
                     Form to Email</button>
-                  <a class="btn btn-secondary btn-sm" href="https://forms.gle/4HqN9W8V3pXQY7Z49" target="_blank"
-                    rel="noopener">Open Google Form ↗</a>
                 </div>
               </div>
             </div>
@@ -653,7 +650,7 @@
   <script>
     function openForgotPassword(e) {
       e.preventDefault();
-      const whatsappNumber = '918660028514';
+      const whatsappNumber = '919845458718';
       const message = encodeURIComponent(
         'Hello, I am the Sanmarga Geleyara Balaga admin. I forgot my portal password and need a reset. Please help me reset it via the setup page.'
       );

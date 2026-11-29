@@ -384,7 +384,11 @@ function renderInquiries() {
 }
 
 window.sendGFormLink = function (recipient, name) {
-  const gform = 'https://forms.gle/4HqN9W8V3pXQY7Z49';
+  const gform = document.querySelector('#officialGFormLink')?.value?.trim() || '';
+  if (!gform) {
+    showToast('⚠️ Google Form link is not configured yet.', 'info');
+    return;
+  }
   const subject = encodeURIComponent('Sanmarga Geleyara Balaga - Official Form Link');
   const body = encodeURIComponent(`Namaskara ${name || ''},\n\nThank you for reaching out to Sanmarga Geleyara Balaga, Ballari.\n\nPlease find the official Google Form link below to submit your details:\n${gform}\n\nLandmark & HQ: Near Wisdom Land School, Moka Road, Ballari, Karnataka - 583103\nHelpline: 9916544848\n\nWith warm regards,\nSanmarga Geleyara Balaga Team`);
 
@@ -958,7 +962,11 @@ function initDatabaseTab() {
 
   // Test Google Form Dispatch
   document.querySelector('#testEmailDispatchBtn')?.addEventListener('click', () => {
-    const link = document.querySelector('#officialGFormLink')?.value || 'https://forms.gle/4HqN9W8V3pXQY7Z49';
+    const link = document.querySelector('#officialGFormLink')?.value?.trim() || '';
+    if (!link) {
+      showToast('⚠️ Google Form link is not configured yet.', 'info');
+      return;
+    }
     window.open(link, '_blank');
     showToast('🚀 Official Google Form link verified: ' + link, 'success');
   });

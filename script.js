@@ -439,8 +439,8 @@ if (modalContactForm) {
     modalContactForm.reset();
     status.style.color = '#108060';
     status.innerHTML = language === 'kn' 
-      ? 'ಧನ್ಯವಾದಗಳು! ನಿಮ್ಮ ವಿಚಾರಣೆಯನ್ನು ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ಅಧಿಕೃತ ಗೂಗಲ್ ಫಾರ್ಮ್ ಲಿಂಕ್ ಅನ್ನು ನಿಮ್ಮ ಇಮೇಲ್‌ಗೆ ರವಾನಿಸಲಾಗಿದೆ: <br><a href="https://forms.gle/4HqN9W8V3pXQY7Z49" target="_blank" style="color:#d97706;text-decoration:underline;font-weight:bold;">ಗೂಗಲ್ ಫಾರ್ಮ್ ತೆರೆಯಲು ಇಲ್ಲಿ ಕ್ಲಿಕ್ ಮಾಡಿ ↗</a>' 
-      : 'Thank you! Your enquiry has been received. Official Google Form link dispatched to your email:<br><a href="https://forms.gle/4HqN9W8V3pXQY7Z49" target="_blank" style="color:#d97706;text-decoration:underline;font-weight:bold;">Click here to Open Google Form ↗</a>';
+      ? 'ಧನ್ಯವಾದಗಳು! ನಿಮ್ಮ ವಿಚಾರಣೆಯನ್ನು ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ನಮ್ಮ ತಂಡವು ಶೀಘ್ರದಲ್ಲೇ ನಿಮ್ಮನ್ನು ಸಂಪರ್ಕಿಸುತ್ತದೆ.' 
+      : 'Thank you! Your enquiry has been received. Our team will get back to you soon.';
     setTimeout(() => {
       closeContactModal();
       if (status) status.innerHTML = '';
@@ -490,13 +490,8 @@ if (volunteerGForm) {
 
     status.style.color = '#108060';
     status.innerHTML = language === 'kn'
-      ? `✅ ಗೂಗಲ್ ಫಾರ್ಮ್ ಲಿಂಕ್ ಅನ್ನು ನಿಮ್ಮ ಇಮೇಲ್ (${email}) ಗೆ ಕಳುಹಿಸಲಾಗಿದೆ! <br><a href="https://forms.gle/4HqN9W8V3pXQY7Z49" target="_blank" style="color:#108060;text-decoration:underline;font-weight:800;">ಈಗಲೇ ಫಾರ್ಮ್ ತೆರೆಯಲು ಇಲ್ಲಿ ಕ್ಲಿಕ್ ಮಾಡಿ ↗</a>`
-      : `✅ Google Form dispatched to ${email}! Opening form in new tab...<br><a href="https://forms.gle/4HqN9W8V3pXQY7Z49" target="_blank" style="color:#108060;text-decoration:underline;font-weight:800;">Click here if form didn't open ↗</a>`;
-
-    // Direct launch of Google Form in new tab
-    setTimeout(() => {
-      window.open('https://forms.gle/4HqN9W8V3pXQY7Z49', '_blank');
-    }, 700);
+      ? `✅ ಧನ್ಯವಾದಗಳು! ನಿಮ್ಮ ಸ್ವಯಂಸೇವಕ ಅರ್ಜಿಯನ್ನು (${email}) ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ನಮ್ಮ ತಂಡವು ಶೀಘ್ರದಲ್ಲೇ ನಿಮ್ಮನ್ನು ಸಂಪರ್ಕಿಸುತ್ತದೆ.`
+      : `✅ Thank you! Your volunteer application (${email}) has been received. Our team will contact you soon.`;
     volunteerGForm.reset();
   });
 }
