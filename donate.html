@@ -559,7 +559,11 @@
                 </div>
               </div>
 
-              <!-- Submit & Status -->
+              <!-- Consent & Submit -->
+              <div class="field" style="display:flex; align-items:flex-start; gap:0.6rem; margin-bottom:1.1rem;">
+                <input type="checkbox" id="donorConsent" name="consent" required style="width:auto; margin-top:0.25rem; accent-color:var(--leaf);">
+                <label for="donorConsent" style="font-size:0.86rem; color:var(--muted); line-height:1.45;" data-en="I consent to Sanmarga Geleyara Balaga recording my donation pledge and contacting me for receipt/coordination. *" data-kn="ನನ್ನ ದೇಣಿಗೆ ವಿವರಗಳನ್ನು ದಾಖಲಿಸಲು ಮತ್ತು ರಶೀದಿ/ಸಮನ್ವಯಕ್ಕಾಗಿ ನನ್ನನ್ನು ಸಂಪರ್ಕಿಸಲು ನಾನು ಒಪ್ಪುತ್ತೇನೆ. *">I consent to Sanmarga Geleyara Balaga recording my donation pledge and contacting me for receipt/coordination. *</label>
+              </div>
               <p class="form-status" id="donationStatus"></p>
               <button class="donate-submit-btn" type="submit" id="submitPledgeBtn">
                 <span>❤️</span>
@@ -655,6 +659,13 @@
 
       if (!name || !phone) {
         donationStatus.textContent = lang === 'kn' ? 'ದಯವಿಟ್ಟು ನಿಮ್ಮ ಹೆಸರು ಮತ್ತು ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ.' : 'Please enter your name and phone number.';
+        donationStatus.style.color = 'var(--coral)';
+        return;
+      }
+
+      const donorConsent = document.getElementById('donorConsent');
+      if (donorConsent && !donorConsent.checked) {
+        donationStatus.textContent = lang === 'kn' ? 'ದಯವಿಟ್ಟು ಮುಂದುವರಿಯಲು ಒಪ್ಪಿಗೆ ಪೆಟ್ಟಿಗೆಯನ್ನು ಟಿಕ್ ಮಾಡಿ.' : 'Please tick the consent checkbox to proceed.';
         donationStatus.style.color = 'var(--coral)';
         return;
       }

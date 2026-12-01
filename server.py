@@ -6,12 +6,15 @@ import os
 import sys
 import hmac
 import json
+import time
 import base64
 import hashlib
 import secrets
 import smtplib
+import threading
 import urllib.request
 import urllib.parse
+from collections import defaultdict, deque
 from email.message import EmailMessage
 from datetime import datetime, timedelta
 from flask import Flask, request, jsonify, send_from_directory, send_file
@@ -28,6 +31,57 @@ PORT = int(os.getenv("PORT", 5500))
 
 app = Flask(__name__, static_folder=BASE_DIR)
 CORS(app)
+
+# -------------------------------------------------------------
+# SLIDING-WINDOW RATE LIMITER (Sized for Ballari District traffic)
+# -------------------------------------------------------------
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS = defaultdict(deque)
+
+# (limit, window_seconds)
+RATE_RULES = {
+    "auth": (8, 600),       # 8 attempts / 10 min for login, OTP, setup
+    "submit": (10, 900),    # 10 submissions / 15 min for forms (handles shared Wi-Fi/NAT)
+    "read": (120, 60),      # 120 req / min for general API reads
+}
+
+def _get_client_ip() -> str:
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.remote_addr or "unknown"
+
+@app.before_request
+def apply_rate_limit():
+    if not request.path.startswith("/api/"):
+        return None
+
+    if request.path in ("/api/admin/login", "/api/admin/forgot-password", "/api/admin/reset-with-otp", "/api/admin/setup") and request.method == "POST":
+        bucket_type = "auth"
+    elif request.path in ("/api/enquiries", "/api/volunteers", "/api/donations") and request.method == "POST":
+        bucket_type = "submit"
+    else:
+        bucket_type = "read"
+
+    limit, window = RATE_RULES[bucket_type]
+    key = f"{bucket_type}:{_get_client_ip()}"
+    now = time.time()
+
+    with _RATE_LOCK:
+        q = _RATE_BUCKETS[key]
+        while q and (now - q[0]) > window:
+            q.popleft()
+        if len(q) >= limit:
+            retry_after = max(1, int(window - (now - q[0])))
+            resp = jsonify({
+                "success": False,
+                "error": f"Too many requests. Please wait {retry_after} seconds before trying again."
+            })
+            resp.status_code = 429
+            resp.headers["Retry-After"] = str(retry_after)
+            return resp
+        q.append(now)
+    return None
 
 # Try seeding on start if DB is connected
 if db_manager.is_connected:
@@ -608,6 +662,11 @@ def add_cache_headers(response):
         response.headers["Cache-Control"] = "no-cache, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    if request.is_secure or request.headers.get("X-Forwarded-Proto") == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 # -------------------------------------------------------------
