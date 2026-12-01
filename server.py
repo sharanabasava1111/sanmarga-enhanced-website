@@ -4,7 +4,16 @@ Serves static website assets and full REST API powered by MongoDB.
 """
 import os
 import sys
-from datetime import datetime
+import hmac
+import json
+import base64
+import hashlib
+import secrets
+import smtplib
+import urllib.request
+import urllib.parse
+from email.message import EmailMessage
+from datetime import datetime, timedelta
 from flask import Flask, request, jsonify, send_from_directory, send_file
 from flask_cors import CORS
 from dotenv import load_dotenv, set_key
@@ -410,6 +419,188 @@ def change_admin_creds():
         pass
 
     return jsonify({"success": True, "message": "Credentials updated successfully!"})
+
+
+def _hash_otp(otp: str) -> str:
+    secret = os.getenv("OTP_SECRET", os.getenv("RESET_TOKEN", "sanmarga-otp-salt"))
+    return hashlib.sha256(f"{secret}:{otp}".encode("utf-8")).hexdigest()
+
+
+def _send_otp_via_twilio(phone: str, otp: str):
+    sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
+    token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
+    from_num = os.getenv("TWILIO_FROM_NUMBER", "").strip()
+    if not (sid and token and from_num):
+        return False, None
+
+    to_num = f"whatsapp:{phone}" if from_num.startswith("whatsapp:") and not phone.startswith("whatsapp:") else phone
+    url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
+    body = urllib.parse.urlencode({
+        "From": from_num,
+        "To": to_num,
+        "Body": f"Sanmarga Admin Portal OTP: {otp} (valid for 10 minutes). Do not share this code."
+    }).encode("utf-8")
+    auth = base64.b64encode(f"{sid}:{token}".encode("utf-8")).decode("ascii")
+    req = urllib.request.Request(url, data=body, headers={
+        "Authorization": f"Basic {auth}",
+        "Content-Type": "application/x-www-form-urlencoded"
+    })
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return 200 <= resp.status < 300, "Twilio"
+
+
+def _send_otp_via_fast2sms(phone: str, otp: str):
+    api_key = os.getenv("FAST2SMS_API_KEY", "").strip()
+    if not api_key:
+        return False, None
+
+    digits = "".join(ch for ch in phone if ch.isdigit())[-10:]
+    url = "https://www.fast2sms.com/dev/bulkV2"
+    payload = json.dumps({
+        "route": "q",
+        "message": f"Sanmarga Admin Portal OTP: {otp}. Valid for 10 minutes.",
+        "numbers": digits
+    }).encode("utf-8")
+    req = urllib.request.Request(url, data=payload, headers={
+        "authorization": api_key,
+        "Content-Type": "application/json"
+    })
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        return bool(data.get("return")), "Fast2SMS"
+
+
+def _send_otp_via_smtp(otp: str):
+    smtp_email = os.getenv("SMTP_EMAIL", "").strip()
+    smtp_pass = os.getenv("SMTP_APP_PASSWORD", "").strip()
+    to_email = os.getenv("ADMIN_OTP_EMAIL", smtp_email).strip()
+    if not (smtp_email and smtp_pass and to_email):
+        return False, None
+
+    msg = EmailMessage()
+    msg["Subject"] = "Sanmarga Admin Portal - Password Reset OTP"
+    msg["From"] = smtp_email
+    msg["To"] = to_email
+    msg.set_content(f"Your Sanmarga Admin Portal OTP is: {otp}\n\nThis code is valid for 10 minutes.")
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
+        server.login(smtp_email, smtp_pass)
+        server.send_message(msg)
+    return True, "Email"
+
+
+@app.route('/api/admin/forgot-password', methods=['POST'])
+def admin_forgot_password():
+    if not db_manager.is_connected:
+        return jsonify({"success": False, "error": "Database is offline. Cannot process OTP reset."}), 503
+
+    admin_phone = os.getenv("ADMIN_OTP_PHONE", "+919845458718").strip()
+    existing = db_manager.db.admin_otps.find_one({"_id": "active_reset"})
+    now = datetime.utcnow()
+    if existing and existing.get("createdAt"):
+        try:
+            created = datetime.fromisoformat(existing["createdAt"])
+            if (now - created).total_seconds() < 30:
+                return jsonify({"success": False, "error": "Please wait 30 seconds before requesting another OTP."}), 429
+        except Exception:
+            pass
+
+    otp = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = now + timedelta(minutes=10)
+    db_manager.db.admin_otps.replace_one(
+        {"_id": "active_reset"},
+        {
+            "_id": "active_reset",
+            "otpHash": _hash_otp(otp),
+            "attempts": 0,
+            "createdAt": now.isoformat(),
+            "expiresAt": expires_at.isoformat()
+        },
+        upsert=True
+    )
+
+    sent_channel = None
+    last_err = None
+    for sender in (
+        lambda: _send_otp_via_twilio(admin_phone, otp),
+        lambda: _send_otp_via_fast2sms(admin_phone, otp),
+        lambda: _send_otp_via_smtp(otp),
+    ):
+        try:
+            ok, channel = sender()
+            if ok:
+                sent_channel = channel
+                break
+        except Exception as err:
+            last_err = str(err)
+            print(f"[OTP] Delivery attempt failed: {err}")
+
+    if not sent_channel:
+        db_manager.db.admin_otps.delete_one({"_id": "active_reset"})
+        detail = f" ({last_err})" if last_err else ""
+        return jsonify({
+            "success": False,
+            "error": "OTP sender is not configured on the server yet. Add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER (or FAST2SMS_API_KEY) in Render Environment Variables." + detail
+        }), 400
+
+    masked = f"+91 ••••••{admin_phone[-4:]}" if len(admin_phone) >= 4 else "registered number"
+    return jsonify({
+        "success": True,
+        "message": f"6-digit OTP sent via {sent_channel} to {masked}. Valid for 10 minutes."
+    })
+
+
+@app.route('/api/admin/reset-with-otp', methods=['POST'])
+def admin_reset_with_otp():
+    if not db_manager.is_connected:
+        return jsonify({"success": False, "error": "Database is offline."}), 503
+
+    data = request.get_json(silent=True) or {}
+    otp = data.get("otp", "").strip()
+    new_username = data.get("username", "").strip()
+    new_password = data.get("password", "").strip()
+
+    if not otp or len(otp) != 6 or not otp.isdigit():
+        return jsonify({"success": False, "error": "Please enter the 6-digit OTP."}), 400
+    if not new_username or len(new_username) < 3:
+        return jsonify({"success": False, "error": "Username must be at least 3 characters."}), 400
+    if not new_password or len(new_password) < 8:
+        return jsonify({"success": False, "error": "Password must be at least 8 characters."}), 400
+
+    record = db_manager.db.admin_otps.find_one({"_id": "active_reset"})
+    if not record:
+        return jsonify({"success": False, "error": "No active OTP found. Please request a new OTP."}), 400
+
+    try:
+        if datetime.utcnow() > datetime.fromisoformat(record["expiresAt"]):
+            db_manager.db.admin_otps.delete_one({"_id": "active_reset"})
+            return jsonify({"success": False, "error": "OTP has expired. Please request a new OTP."}), 400
+    except Exception:
+        return jsonify({"success": False, "error": "Invalid OTP state. Please request a new OTP."}), 400
+
+    if record.get("attempts", 0) >= 5:
+        db_manager.db.admin_otps.delete_one({"_id": "active_reset"})
+        return jsonify({"success": False, "error": "Too many incorrect attempts. Please request a new OTP."}), 429
+
+    if not hmac.compare_digest(record.get("otpHash", ""), _hash_otp(otp)):
+        db_manager.db.admin_otps.update_one({"_id": "active_reset"}, {"$inc": {"attempts": 1}})
+        return jsonify({"success": False, "error": "Incorrect OTP. Please try again."}), 401
+
+    db_manager.db.admin_otps.delete_one({"_id": "active_reset"})
+    db_manager.db.admin_users.delete_many({})
+    db_manager.db.admin_users.insert_one({
+        "username": new_username,
+        "password": new_password,
+        "updatedAt": datetime.utcnow().isoformat()
+    })
+
+    env_path = os.path.join(BASE_DIR, ".env")
+    try:
+        set_key(env_path, "ADMIN_USERNAME", new_username)
+        set_key(env_path, "ADMIN_PASSWORD", new_password)
+    except Exception:
+        pass
+
+    return jsonify({"success": True, "message": "Password reset and saved to MongoDB! You can now sign in."})
 
 @app.after_request
 def add_cache_headers(response):

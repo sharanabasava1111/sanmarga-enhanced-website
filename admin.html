@@ -645,16 +645,129 @@
     </div>
   </div>
 
+  <!-- FORGOT PASSWORD OTP MODAL -->
+  <div id="otpResetModal" style="display:none; position:fixed; inset:0; background:rgba(10,20,35,0.72); z-index:9999; align-items:center; justify-content:center; padding:1rem;">
+    <div class="login-card" style="max-width:420px; width:100%; position:relative;">
+      <button type="button" onclick="closeOtpModal()" aria-label="Close" style="position:absolute; top:14px; right:16px; background:none; border:none; font-size:1.3rem; cursor:pointer; color:#64748b;">✕</button>
+      <div class="login-header" style="margin-bottom:1.2rem;">
+        <h2 style="margin:0 0 0.3rem; font-size:1.35rem;">🔑 Reset Password via OTP</h2>
+        <p style="margin:0; font-size:0.88rem; color:#64748b;">An OTP will be sent to registered number <strong>+91 9845458718</strong></p>
+      </div>
+
+      <div id="otpStatusBox" style="display:none; padding:0.75rem; border-radius:0.5rem; margin-bottom:1rem; font-size:0.86rem; font-weight:600;"></div>
+
+      <div id="otpStep1">
+        <button type="button" id="sendOtpBtn" class="btn btn-primary btn-block" onclick="requestResetOtp()">Send 6-Digit OTP →</button>
+      </div>
+
+      <form id="otpStep2Form" style="display:none;" onsubmit="submitOtpReset(event)">
+        <div class="form-group">
+          <label for="otpCodeInput">6-Digit OTP</label>
+          <input type="text" id="otpCodeInput" maxlength="6" pattern="[0-9]{6}" required placeholder="Enter 6-digit OTP">
+        </div>
+        <div class="form-group">
+          <label for="otpNewUsername">New Username</label>
+          <input type="text" id="otpNewUsername" minlength="3" required placeholder="Enter new username">
+        </div>
+        <div class="form-group">
+          <label for="otpNewPassword">New Password (min 8 chars)</label>
+          <input type="password" id="otpNewPassword" minlength="8" required placeholder="Enter new password">
+        </div>
+        <div class="form-group">
+          <label for="otpConfirmPassword">Confirm New Password</label>
+          <input type="password" id="otpConfirmPassword" minlength="8" required placeholder="Confirm new password">
+        </div>
+        <button type="submit" id="verifyOtpBtn" class="btn btn-primary btn-block">Verify OTP &amp; Save to MongoDB →</button>
+        <button type="button" class="btn btn-outline btn-block" style="margin-top:0.5rem;" onclick="requestResetOtp()">Resend OTP</button>
+      </form>
+    </div>
+  </div>
+
   <!-- SCRIPT -->
   <script src="admin.js"></script>
   <script>
     function openForgotPassword(e) {
       e.preventDefault();
-      const whatsappNumber = '919845458718';
-      const message = encodeURIComponent(
-        'Hello, I am the Sanmarga Geleyara Balaga admin. I forgot my portal password and need a reset. Please help me reset it via the setup page.'
-      );
-      window.open('https://wa.me/' + whatsappNumber + '?text=' + message, '_blank');
+      document.getElementById('otpResetModal').style.display = 'flex';
+      document.getElementById('otpStep1').style.display = 'block';
+      document.getElementById('otpStep2Form').style.display = 'none';
+      const box = document.getElementById('otpStatusBox');
+      box.style.display = 'none';
+    }
+
+    function closeOtpModal() {
+      document.getElementById('otpResetModal').style.display = 'none';
+    }
+
+    function showOtpStatus(ok, msg) {
+      const box = document.getElementById('otpStatusBox');
+      box.style.display = 'block';
+      box.style.background = ok ? '#ecfdf5' : '#fef2f2';
+      box.style.color = ok ? '#065f46' : '#991b1b';
+      box.style.border = ok ? '1px solid #a7f3d0' : '1px solid #fecaca';
+      box.textContent = msg;
+    }
+
+    async function requestResetOtp() {
+      const btn = document.getElementById('sendOtpBtn');
+      btn.disabled = true;
+      btn.textContent = 'Sending OTP...';
+      try {
+        const res = await fetch('/api/admin/forgot-password', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          showOtpStatus(true, '✅ ' + data.message);
+          document.getElementById('otpStep1').style.display = 'none';
+          document.getElementById('otpStep2Form').style.display = 'block';
+        } else {
+          showOtpStatus(false, '❌ ' + (data.error || 'Failed to send OTP.'));
+        }
+      } catch (err) {
+        showOtpStatus(false, '❌ Network error contacting server.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send 6-Digit OTP →';
+      }
+    }
+
+    async function submitOtpReset(e) {
+      e.preventDefault();
+      const otp = document.getElementById('otpCodeInput').value.trim();
+      const username = document.getElementById('otpNewUsername').value.trim();
+      const password = document.getElementById('otpNewPassword').value;
+      const confirm = document.getElementById('otpConfirmPassword').value;
+
+      if (password !== confirm) {
+        showOtpStatus(false, '❌ Passwords do not match.');
+        return;
+      }
+
+      const btn = document.getElementById('verifyOtpBtn');
+      btn.disabled = true;
+      btn.textContent = 'Verifying & Saving...';
+      try {
+        const res = await fetch('/api/admin/reset-with-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ otp, username, password })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showOtpStatus(true, '✅ ' + data.message);
+          document.getElementById('otpStep2Form').reset();
+          setTimeout(() => {
+            closeOtpModal();
+            document.getElementById('adminUsername').value = username;
+          }, 1800);
+        } else {
+          showOtpStatus(false, '❌ ' + (data.error || 'Could not reset password.'));
+        }
+      } catch (err) {
+        showOtpStatus(false, '❌ Network error contacting server.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Verify OTP & Save to MongoDB →';
+      }
     }
   </script>
 </body>
