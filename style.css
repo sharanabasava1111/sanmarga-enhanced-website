@@ -64,12 +64,16 @@ h3 { font-size: 1.25rem; }
 /* Shared header added by script.js — Full Edge-to-Edge Bar */
 .site-header { 
   position: sticky; 
-  z-index: 20; 
+  z-index: 999; 
   top: 0; 
   width: 100%;
   border-bottom: 1px solid transparent; 
   background: color-mix(in srgb, var(--cream) 92%, transparent); 
   backdrop-filter: blur(14px); 
+}
+body.menu-open .site-header {
+  backdrop-filter: none;
+  background: var(--cream);
 }
 .site-header.scrolled { border-color: var(--line); }
 .site-header .container.nav {
@@ -1227,11 +1231,15 @@ body.modal-open { overflow: hidden; }
   .menu-button { display: grid; }
   .mobile-nav {
     position: fixed;
-    inset: 4.8rem 0 0;
-    z-index: 99;
-    padding: 1rem 1.3rem 4rem;
+    top: 4.5rem;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1000;
+    padding: 1rem 1.3rem 5rem;
     background: var(--cream);
-    max-height: calc(100vh - 4.8rem);
+    height: calc(100dvh - 4.5rem);
+    max-height: calc(100dvh - 4.5rem);
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
@@ -1260,7 +1268,7 @@ body.modal-open { overflow: hidden; }
   .brand .brand-text { font-size: .84rem; line-height: 1.1; }
   .brand .brand-text small { font-size: .6rem; }
   .nav-actions { gap: .35rem; }
-  .language-button { padding: .32rem .65rem; font-size: .78rem; }
+  .language-button { width: auto !important; min-width: max-content; padding: .32rem .75rem; border-radius: 999px; font-size: .78rem; white-space: nowrap; }
   .icon-button { width: 2.35rem; height: 2.35rem; }
   
   h1 { font-size: clamp(1.85rem, 6.8vw, 3rem); line-height: 1.15; }
@@ -1348,7 +1356,7 @@ body.modal-open { overflow: hidden; }
   .brand .brand-text { font-size: .8rem; }
   .brand .brand-text small { font-size: .56rem; }
   .nav-actions { gap: .25rem; }
-  .language-button { padding: .28rem .55rem; font-size: .74rem; min-height: 2.15rem; }
+  .language-button { width: auto !important; min-width: max-content; padding: .28rem .65rem; border-radius: 999px; font-size: .74rem; min-height: 2.15rem; white-space: nowrap; }
   .icon-button { width: 2.15rem; height: 2.15rem; min-width: 2.15rem; }
 }
 
@@ -1356,7 +1364,7 @@ body.modal-open { overflow: hidden; }
   .brand-logo-img { width: 2rem; height: 2rem; }
   .brand .brand-text { font-size: .74rem; }
   .brand .brand-text small { font-size: .52rem; }
-  .language-button { padding: .25rem .45rem; font-size: .7rem; }
+  .language-button { width: auto !important; min-width: max-content; padding: .25rem .55rem; border-radius: 999px; font-size: .7rem; white-space: nowrap; }
   .icon-button { width: 2rem; height: 2rem; min-width: 2rem; }
   .stats { grid-template-columns: 1fr; }
 }

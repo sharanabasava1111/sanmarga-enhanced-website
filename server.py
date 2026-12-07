@@ -420,14 +420,17 @@ def admin_setup():
         if not new_username or not new_password:
             return jsonify({"success": False, "error": "Username and password are required"}), 400
 
-        # Allow setup if: no admin exists OR reset_token matches env
-        env_token = os.getenv("RESET_TOKEN", "sanmarga-reset-2024")
+        # Allow setup if: no admin exists OR reset_token matches env RESET_TOKEN
+        env_token = os.getenv("RESET_TOKEN", "").strip()
         is_first_run = True
         if db_manager.is_connected:
             is_first_run = db_manager.db.admin_users.count_documents({}) == 0
 
-        if not is_first_run and reset_token != env_token:
-            return jsonify({"success": False, "error": "Invalid reset token"}), 403
+        if not is_first_run:
+            if not env_token:
+                return jsonify({"success": False, "error": "RESET_TOKEN is not configured on the server. Use Forgot Password OTP on admin.html instead."}), 403
+            if reset_token != env_token:
+                return jsonify({"success": False, "error": "Invalid reset token"}), 403
 
         if db_manager.is_connected:
             db_manager.db.admin_users.delete_many({})

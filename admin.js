@@ -571,9 +571,28 @@ photoFile?.addEventListener('change', (e) => {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = (event) => {
-    const dataUrl = event.target.result;
-    photoSrc.value = dataUrl;
-    updatePhotoPreview(dataUrl);
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 1000;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const scale = Math.min(maxDim / width, maxDim / height);
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+      const compressed = canvas.toDataURL('image/jpeg', 0.78);
+      photoSrc.value = compressed;
+      updatePhotoPreview(compressed);
+    };
+    img.onerror = () => {
+      photoSrc.value = event.target.result;
+      updatePhotoPreview(event.target.result);
+    };
+    img.src = event.target.result;
   };
   reader.readAsDataURL(file);
 });
