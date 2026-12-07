@@ -51,10 +51,64 @@ def _get_client_ip() -> str:
         return forwarded.split(",")[0].strip()
     return request.remote_addr or "unknown"
 
+def _get_session_secret() -> str:
+    explicit = os.getenv("ADMIN_SESSION_SECRET", "").strip()
+    if explicit:
+        return explicit
+    seed = os.getenv("MONGODB_URI", "") + ":" + os.getenv("RESET_TOKEN", "sgb-default-seed")
+    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
+
+
+def _issue_admin_token(username: str) -> str:
+    payload = json.dumps({"u": username, "exp": int(time.time()) + 43200}, separators=(",", ":"))
+    b64 = base64.urlsafe_b64encode(payload.encode("utf-8")).decode("ascii")
+    sig = hmac.new(_get_session_secret().encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{b64}.{sig}"
+
+
+def _verify_admin_token() -> bool:
+    auth = request.headers.get("Authorization", "")
+    if not auth.startswith("Bearer "):
+        return False
+    token = auth[7:].strip()
+    if "." not in token:
+        return False
+    b64, sig = token.split(".", 1)
+    expected = hmac.new(_get_session_secret().encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        return False
+    try:
+        data = json.loads(base64.urlsafe_b64decode(b64.encode("ascii")).decode("utf-8"))
+        return int(data.get("exp", 0)) > int(time.time())
+    except Exception:
+        return False
+
+
+def _is_protected_admin_route() -> bool:
+    p = request.path
+    m = request.method
+    if p in ("/api/db/config", "/api/db/seed", "/api/db/sync", "/api/admin/change-creds"):
+        return True
+    if p in ("/api/enquiries", "/api/volunteers", "/api/donations") and m == "GET":
+        return True
+    if p.startswith(("/api/enquiries/", "/api/volunteers/", "/api/donations/")) and m in ("PATCH", "DELETE"):
+        return True
+    if p == "/api/gallery" and m == "POST":
+        return True
+    if p.startswith("/api/gallery/") and m == "DELETE":
+        return True
+    if p == "/api/stats" and m == "PUT":
+        return True
+    return False
+
+
 @app.before_request
 def apply_rate_limit():
     if not request.path.startswith("/api/"):
         return None
+
+    if _is_protected_admin_route() and not _verify_admin_token():
+        return jsonify({"success": False, "error": "Unauthorized. Admin login required."}), 401
 
     if request.path in ("/api/admin/login", "/api/admin/forgot-password", "/api/admin/reset-with-otp", "/api/admin/setup") and request.method == "POST":
         bucket_type = "auth"
@@ -390,13 +444,13 @@ def admin_login():
     if db_manager.is_connected:
         user = db_manager.db.admin_users.find_one({"username": username})
         if user and user.get("password") == password:
-            return jsonify({"success": True, "username": username, "source": "mongodb"})
+            return jsonify({"success": True, "username": username, "source": "mongodb", "token": _issue_admin_token(username)})
     else:
         # Fallback: check localStorage-persisted creds via env
         env_user = os.getenv("ADMIN_USERNAME", "sanmarga")
         env_pass = os.getenv("ADMIN_PASSWORD", "Sanmarga@2024")
         if username == env_user and password == env_pass:
-            return jsonify({"success": True, "username": username, "source": "local_default"})
+            return jsonify({"success": True, "username": username, "source": "local_default", "token": _issue_admin_token(username)})
 
     return jsonify({"success": False, "error": "Invalid username or password"}), 401
 
@@ -678,8 +732,13 @@ def add_cache_headers(response):
 @app.route('/', defaults={'path': 'index.html'})
 @app.route('/<path:path>')
 def serve_static(path):
-    # Remove leading slash if any
-    safe_path = path.lstrip('/')
+    # Remove leading slash and block sensitive/backend files
+    safe_path = path.lstrip('/').replace('\\', '/')
+    parts = [p for p in safe_path.split('/') if p]
+    blocked_names = {"Procfile", "requirements.txt", "runtime.txt", "render.yaml", "vercel.json", "README.md", "start-site.cmd"}
+    if any(p.startswith('.') or p == '__pycache__' for p in parts) or safe_path in blocked_names or safe_path.endswith(('.py', '.pyc', '.env', '.mjs', '.cmd', '.yaml', '.zip')):
+        return jsonify({"error": "Not found"}), 404
+
     full_path = os.path.join(BASE_DIR, safe_path)
 
     if os.path.isfile(full_path):

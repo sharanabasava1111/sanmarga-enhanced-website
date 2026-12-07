@@ -177,6 +177,14 @@ function checkAuth() {
   }
 }
 
+function getAdminAuthHeaders(extra = {}) {
+  const token = sessionStorage.getItem('sgb-admin-token');
+  if (token) {
+    return { ...extra, 'Authorization': 'Bearer ' + token };
+  }
+  return extra;
+}
+
 document.querySelector('#loginForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const usernameInput = document.querySelector('#adminUsername').value.trim();
@@ -189,32 +197,36 @@ document.querySelector('#loginForm')?.addEventListener('submit', async (e) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: usernameInput, password: passwordInput })
     });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.success) {
-        sessionStorage.setItem('sgb-admin-session', 'true');
-        showToast('Signed in successfully! (Authenticated via ' + (data.source || 'MongoDB') + ')');
-        checkAuth();
-        return;
-      }
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success) {
+      sessionStorage.setItem('sgb-admin-session', 'true');
+      if (data.token) sessionStorage.setItem('sgb-admin-token', data.token);
+      showToast('Signed in successfully! (Authenticated via ' + (data.source || 'MongoDB') + ')');
+      checkAuth();
+      return;
+    }
+    if (res.status === 401 || res.status === 429) {
+      showToast(data.error || 'Invalid username or password.', 'error');
+      return;
     }
   } catch (err) {
     console.log('API auth offline, checking local credentials:', err);
   }
 
-  // 2. Fallback to local credentials
+  // 2. Fallback to local credentials only when backend is unreachable
   const creds = getAdminCreds();
   if (usernameInput === creds.username && passwordInput === creds.password) {
     sessionStorage.setItem('sgb-admin-session', 'true');
     showToast('Signed in successfully! Welcome to Sanmarga Admin.');
     checkAuth();
   } else {
-    showToast('Invalid username or password. Check default credentials below.', 'error');
+    showToast('Invalid username or password.', 'error');
   }
 });
 
 function handleLogout() {
   sessionStorage.removeItem('sgb-admin-session');
+  sessionStorage.removeItem('sgb-admin-token');
   showToast('Logged out of admin session.', 'info');
   checkAuth();
 }
@@ -418,7 +430,7 @@ window.toggleInquiryStatus = async function (id) {
     try {
       await fetch(`/api/enquiries/${encodeURIComponent(id)}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ status: item.status })
       });
     } catch (e) {
@@ -437,7 +449,8 @@ window.deleteInquiry = async function (id) {
 
   try {
     await fetch(`/api/enquiries/${encodeURIComponent(id)}`, {
-      method: 'DELETE'
+      method: 'DELETE',
+      headers: getAdminAuthHeaders()
     });
   } catch (e) {
     console.log('Backend offline, removed locally:', e);
@@ -539,7 +552,10 @@ window.deleteGalleryPhoto = async function (id) {
   renderGalleryAdmin();
 
   try {
-    await fetch(`/api/gallery/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await fetch(`/api/gallery/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: getAdminAuthHeaders()
+    });
   } catch (err) {
     console.log('Backend offline, removed locally:', err);
   }
@@ -672,7 +688,7 @@ photoForm?.addEventListener('submit', (e) => {
     if (payload) {
       fetch('/api/gallery', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload)
       }).catch((e) => console.log('Backend offline, cached locally:', e));
     }
