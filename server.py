@@ -690,16 +690,28 @@ def admin_forgot_password():
 
     if not sent_channel:
         db_manager.db.admin_otps.delete_one({"_id": "active_reset"})
-        detail = f" ({last_err})" if last_err else ""
+        msg = (
+            last_err
+            if last_err
+            else "OTP sender is not configured on the server yet. Add FAST2SMS_API_KEY (or SMTP_EMAIL + SMTP_APP_PASSWORD, or Twilio keys) in Render Environment Variables."
+        )
         return jsonify({
             "success": False,
-            "error": "OTP sender is not configured on the server yet. Add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER (or FAST2SMS_API_KEY) in Render Environment Variables." + detail
+            "error": msg
         }), 400
 
-    masked = f"+91 ••••••{admin_phone[-4:]}" if len(admin_phone) >= 4 else "registered number"
+    if sent_channel == "Email":
+        to_email = os.getenv("ADMIN_OTP_EMAIL", os.getenv("SMTP_EMAIL", "")).strip()
+        if "@" in to_email:
+            local, domain = to_email.split("@", 1)
+            masked_target = f"{local[:2]}***@{domain}"
+        else:
+            masked_target = "registered admin email"
+    else:
+        masked_target = f"+91 ••••••{admin_phone[-4:]}" if len(admin_phone) >= 4 else "registered number"
     return jsonify({
         "success": True,
-        "message": f"6-digit OTP sent via {sent_channel} to {masked}. Valid for 10 minutes."
+        "message": f"6-digit OTP sent via {sent_channel} to {masked_target}. Valid for 10 minutes."
     })
 
 
