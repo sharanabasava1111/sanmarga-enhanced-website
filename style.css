@@ -36,10 +36,10 @@ html, body {
   overflow-x: hidden;
   max-width: 100vw;
 }
-body { margin: 0; color: var(--ink); background: var(--cream); font-family: Inter, Arial, sans-serif; line-height: 1.6; }
+body { margin: 0; color: var(--ink); background: var(--cream); font-family: Inter, Arial, sans-serif; line-height: 1.6; transition: background-color .25s ease, color .25s ease; }
 a { color: inherit; text-decoration: none; }
 button, input, textarea { font: inherit; }
-button { cursor: pointer; }
+button, a.button, .icon-button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 img { display: block; max-width: 100%; }
 :focus-visible { outline: 3px solid var(--saffron); outline-offset: 4px; }
 .container { width: var(--content); margin-inline: auto; }
@@ -1323,9 +1323,12 @@ body.modal-open { overflow: hidden; }
   }
   .gallery-card { scroll-snap-align: start; scroll-margin: 1rem; height: 20rem; }
 
-  .cards { grid-template-columns: 1fr; gap: 1.25rem; }
-  .service-card { min-height: auto; }
-  .service-card img { height: 13rem; width: 100%; }
+  .cards { grid-template-columns: 1fr; gap: 1.15rem; }
+  .service-card { min-height: 17.5rem; }
+  .service-card img { position: absolute; inset: 0; height: 100%; width: 100%; }
+  .service-copy { right: 1.1rem; bottom: 1rem; left: 1.1rem; }
+  .service-copy h3 { font-size: 1.25rem; margin-bottom: .35rem; }
+  .service-copy p { font-size: .92rem; line-height: 1.45; margin-bottom: .55rem; }
 
   .location-showcase { grid-template-columns: 1fr; border-radius: 1.2rem; }
   .location-map-wrap { min-height: 18rem; }

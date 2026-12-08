@@ -14,6 +14,7 @@ import smtplib
 import threading
 import urllib.request
 import urllib.parse
+import urllib.error
 from collections import defaultdict, deque
 from email.message import EmailMessage
 from datetime import datetime, timedelta
@@ -540,11 +541,15 @@ def _hash_otp(otp: str) -> str:
 def _send_otp_via_twilio(phone: str, otp: str):
     sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
     token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
-    from_num = os.getenv("TWILIO_FROM_NUMBER", "").strip()
+    from_num = os.getenv("TWILIO_FROM_NUMBER", "").strip().replace(" ", "")
     if not (sid and token and from_num):
         return False, None
 
-    to_num = f"whatsapp:{phone}" if from_num.startswith("whatsapp:") and not phone.startswith("whatsapp:") else phone
+    if from_num in ("+14155238886", "14155238886"):
+        from_num = "whatsapp:+14155238886"
+
+    clean_phone = phone.strip().replace(" ", "")
+    to_num = f"whatsapp:{clean_phone}" if from_num.startswith("whatsapp:") and not clean_phone.startswith("whatsapp:") else clean_phone
     url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
     body = urllib.parse.urlencode({
         "From": from_num,
@@ -556,8 +561,16 @@ def _send_otp_via_twilio(phone: str, otp: str):
         "Authorization": f"Basic {auth}",
         "Content-Type": "application/x-www-form-urlencoded"
     })
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        return 200 <= resp.status < 300, "Twilio"
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return 200 <= resp.status < 300, "Twilio"
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8", errors="ignore")
+        try:
+            detail = json.loads(raw).get("message", raw)
+        except Exception:
+            detail = raw or str(err)
+        raise RuntimeError(f"Twilio {err.code}: {detail}")
 
 
 def _send_otp_via_fast2sms(phone: str, otp: str):
