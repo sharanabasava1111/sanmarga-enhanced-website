@@ -30,8 +30,12 @@
         </div>
         <div class="form-group">
           <label for="adminPassword">Password</label>
-          <input type="password" id="adminPassword" required placeholder="Enter password"
-            autocomplete="current-password">
+          <div style="position:relative; display:flex; align-items:center;">
+            <input type="password" id="adminPassword" required placeholder="Enter password"
+              autocomplete="current-password" style="padding-right:2.6rem; width:100%;">
+            <button type="button" onclick="togglePasswordVisibility('adminPassword', this)" aria-label="Show password"
+              style="position:absolute; right:10px; background:none; border:none; cursor:pointer; font-size:1.05rem; color:#64748b;">👁️</button>
+          </div>
         </div>
         <button type="submit" class="btn btn-primary btn-block">Sign In to Dashboard →</button>
       </form>
@@ -671,11 +675,19 @@
         </div>
         <div class="form-group">
           <label for="otpNewPassword">New Password (min 8 chars)</label>
-          <input type="password" id="otpNewPassword" minlength="8" required placeholder="Enter new password">
+          <div style="position:relative; display:flex; align-items:center;">
+            <input type="password" id="otpNewPassword" minlength="8" required placeholder="Enter new password" style="padding-right:2.6rem; width:100%;">
+            <button type="button" onclick="togglePasswordVisibility('otpNewPassword', this)" aria-label="Show password"
+              style="position:absolute; right:10px; background:none; border:none; cursor:pointer; font-size:1.05rem; color:#64748b;">👁️</button>
+          </div>
         </div>
         <div class="form-group">
           <label for="otpConfirmPassword">Confirm New Password</label>
-          <input type="password" id="otpConfirmPassword" minlength="8" required placeholder="Confirm new password">
+          <div style="position:relative; display:flex; align-items:center;">
+            <input type="password" id="otpConfirmPassword" minlength="8" required placeholder="Confirm new password" style="padding-right:2.6rem; width:100%;">
+            <button type="button" onclick="togglePasswordVisibility('otpConfirmPassword', this)" aria-label="Show password"
+              style="position:absolute; right:10px; background:none; border:none; cursor:pointer; font-size:1.05rem; color:#64748b;">👁️</button>
+          </div>
         </div>
         <button type="submit" id="verifyOtpBtn" class="btn btn-primary btn-block">Verify OTP &amp; Save to MongoDB →</button>
         <button type="button" class="btn btn-outline btn-block" style="margin-top:0.5rem;" onclick="requestResetOtp()">Resend OTP</button>
@@ -686,6 +698,15 @@
   <!-- SCRIPT -->
   <script src="admin.js"></script>
   <script>
+    function togglePasswordVisibility(inputId, btn) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      btn.textContent = isHidden ? '🙈' : '👁️';
+      btn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+    }
+
     function openForgotPassword(e) {
       e.preventDefault();
       document.getElementById('otpResetModal').style.display = 'flex';
@@ -758,6 +779,7 @@
           setTimeout(() => {
             closeOtpModal();
             document.getElementById('adminUsername').value = username;
+            document.getElementById('adminPassword').value = password;
           }, 1800);
         } else {
           showOtpStatus(false, '❌ ' + (data.error || 'Could not reset password.'));

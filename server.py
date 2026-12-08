@@ -579,19 +579,49 @@ def _send_otp_via_fast2sms(phone: str, otp: str):
         return False, None
 
     digits = "".join(ch for ch in phone if ch.isdigit())[-10:]
+    if len(digits) != 10:
+        raise RuntimeError("Fast2SMS requires a valid 10-digit Indian mobile number in ADMIN_OTP_PHONE.")
+
+    route = os.getenv("FAST2SMS_ROUTE", "q").strip().lower() or "q"
     url = "https://www.fast2sms.com/dev/bulkV2"
-    payload = json.dumps({
-        "route": "q",
-        "message": f"Sanmarga Admin Portal OTP: {otp}. Valid for 10 minutes.",
-        "numbers": digits
-    }).encode("utf-8")
+    if route == "otp":
+        body = {
+            "route": "otp",
+            "variables_values": otp,
+            "numbers": digits
+        }
+    else:
+        body = {
+            "route": route,
+            "message": f"Sanmarga Admin Portal OTP: {otp}. Valid for 10 minutes.",
+            "numbers": digits
+        }
+
+    payload = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(url, data=payload, headers={
         "authorization": api_key,
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "Accept": "application/json"
     })
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-        return bool(data.get("return")), "Fast2SMS"
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if data.get("return"):
+                return True, "Fast2SMS"
+            msg = data.get("message")
+            if isinstance(msg, list):
+                msg = "; ".join(str(m) for m in msg)
+            raise RuntimeError(f"Fast2SMS rejected request: {msg or data}")
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8", errors="ignore")
+        try:
+            parsed = json.loads(raw)
+            detail = parsed.get("message", raw)
+            if isinstance(detail, list):
+                detail = "; ".join(str(m) for m in detail)
+        except Exception:
+            detail = raw or str(err)
+        raise RuntimeError(f"Fast2SMS {err.code}: {detail}")
 
 
 def _send_otp_via_smtp(otp: str):
