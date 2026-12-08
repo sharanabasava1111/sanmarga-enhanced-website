@@ -11,6 +11,8 @@ import base64
 import hashlib
 import secrets
 import smtplib
+import socket
+import ssl
 import threading
 import urllib.request
 import urllib.parse
@@ -624,6 +626,36 @@ def _send_otp_via_fast2sms(phone: str, otp: str):
         raise RuntimeError(f"Fast2SMS {err.code}: {detail}")
 
 
+def _send_otp_via_brevo(otp: str):
+    api_key = os.getenv("BREVO_API_KEY", "").strip()
+    to_email = os.getenv("ADMIN_OTP_EMAIL", os.getenv("SMTP_EMAIL", "")).strip()
+    sender_email = os.getenv("BREVO_SENDER_EMAIL", os.getenv("SMTP_EMAIL", to_email)).strip()
+    if not (api_key and to_email and sender_email):
+        return False, None
+
+    payload = json.dumps({
+        "sender": {"name": "Sanmarga Admin Portal", "email": sender_email},
+        "to": [{"email": to_email}],
+        "subject": "Sanmarga Admin Portal - Password Reset OTP",
+        "textContent": f"Your Sanmarga Admin Portal OTP is: {otp}\n\nThis code is valid for 10 minutes."
+    }).encode("utf-8")
+    req = urllib.request.Request("https://api.brevo.com/v3/smtp/email", data=payload, headers={
+        "api-key": api_key,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return 200 <= resp.status < 300, "Email"
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8", errors="ignore")
+        try:
+            detail = json.loads(raw).get("message", raw)
+        except Exception:
+            detail = raw or str(err)
+        raise RuntimeError(f"Brevo {err.code}: {detail}")
+
+
 def _send_otp_via_smtp(otp: str):
     smtp_email = os.getenv("SMTP_EMAIL", "").strip()
     smtp_pass = os.getenv("SMTP_APP_PASSWORD", "").strip()
@@ -636,10 +668,40 @@ def _send_otp_via_smtp(otp: str):
     msg["From"] = smtp_email
     msg["To"] = to_email
     msg.set_content(f"Your Sanmarga Admin Portal OTP is: {otp}\n\nThis code is valid for 10 minutes.")
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
-        server.login(smtp_email, smtp_pass)
-        server.send_message(msg)
-    return True, "Email"
+
+    host = "smtp.gmail.com"
+    context = ssl.create_default_context()
+
+    class _IPv4SMTP_SSL(smtplib.SMTP_SSL):
+        def _get_socket(self, h, p, t):
+            addr = socket.getaddrinfo(h, p, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+            sock = socket.create_connection((addr, p), t, self.source_address)
+            return self.context.wrap_socket(sock, server_hostname=h)
+
+    class _IPv4SMTP(smtplib.SMTP):
+        def _get_socket(self, h, p, t):
+            addr = socket.getaddrinfo(h, p, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+            return socket.create_connection((addr, p), t, self.source_address)
+
+    last_smtp_err = None
+    try:
+        with _IPv4SMTP_SSL(host, 465, timeout=10, context=context) as server:
+            server.login(smtp_email, smtp_pass)
+            server.send_message(msg)
+        return True, "Email"
+    except Exception as err:
+        last_smtp_err = err
+
+    try:
+        with _IPv4SMTP(host, 587, timeout=10) as server:
+            server.ehlo()
+            server.starttls(context=context)
+            server.ehlo()
+            server.login(smtp_email, smtp_pass)
+            server.send_message(msg)
+        return True, "Email"
+    except Exception as err:
+        raise RuntimeError(f"SMTP blocked/unreachable ({last_smtp_err}; 587: {err})")
 
 
 @app.route('/api/admin/forgot-password', methods=['POST'])
@@ -677,6 +739,7 @@ def admin_forgot_password():
     for sender in (
         lambda: _send_otp_via_twilio(admin_phone, otp),
         lambda: _send_otp_via_fast2sms(admin_phone, otp),
+        lambda: _send_otp_via_brevo(otp),
         lambda: _send_otp_via_smtp(otp),
     ):
         try:
