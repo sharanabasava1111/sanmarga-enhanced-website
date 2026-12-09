@@ -273,6 +273,20 @@ def handle_enquiries():
             "createdAt": payload.get("createdAt") or datetime.utcnow().isoformat()
         }
         db_manager.db.enquiries.update_one({"id": doc["id"]}, {"$set": doc}, upsert=True)
+        _notify_admin_async(
+            f"[Sanmarga Enquiry] {doc['purpose']} - {doc['name'] or 'Visitor'}",
+            (
+                f"New Enquiry / Concern Submitted\n"
+                f"ID: {doc['id']}\n"
+                f"Name: {doc['name']}\n"
+                f"Contact: {doc['contact']}\n"
+                f"Email: {doc['email']}\n"
+                f"Purpose: {doc['purpose']}\n"
+                f"Subject: {doc['subject']}\n\n"
+                f"Message:\n{doc['message']}\n"
+            ),
+            reply_to=doc["email"]
+        )
         return jsonify({"success": True, "data": clean_doc(doc)}), 201
 
 @app.route('/api/enquiries/<enquiry_id>', methods=['PATCH', 'DELETE'])
@@ -318,6 +332,19 @@ def handle_volunteers():
             "createdAt": payload.get("createdAt") or datetime.utcnow().isoformat()
         }
         db_manager.db.volunteers.update_one({"id": doc["id"]}, {"$set": doc}, upsert=True)
+        _notify_admin_async(
+            f"[Sanmarga Volunteer] {doc['name'] or 'New Applicant'}",
+            (
+                f"New Volunteer Application\n"
+                f"ID: {doc['id']}\n"
+                f"Name: {doc['name']}\n"
+                f"Phone: {doc['phone']}\n"
+                f"Email: {doc['email']}\n"
+                f"Area: {doc['area']}\n\n"
+                f"Message:\n{doc['message']}\n"
+            ),
+            reply_to=doc["email"]
+        )
         return jsonify({"success": True, "data": clean_doc(doc)}), 201
 
 @app.route('/api/volunteers/<volunteer_id>', methods=['PATCH', 'DELETE'])
@@ -370,6 +397,20 @@ def handle_donations():
             "createdAt": payload.get("createdAt") or datetime.utcnow().isoformat()
         }
         db_manager.db.donations.update_one({"id": doc["id"]}, {"$set": doc}, upsert=True)
+        _notify_admin_async(
+            f"[Sanmarga Donation Pledge] {doc['name'] or 'Donor'} ({doc['id']})",
+            (
+                f"New Donation / Material Pledge\n"
+                f"Pledge ID: {doc['id']}\n"
+                f"Name: {doc['name']}\n"
+                f"Contact: {doc['contact']}\n"
+                f"Amount: ₹{doc['amount']}\n"
+                f"Cause: {doc['cause']}\n"
+                f"Mode: {doc['mode']}\n"
+                f"Date: {doc['date']}\n\n"
+                f"Notes:\n{doc['notes']}\n"
+            )
+        )
         return jsonify({"success": True, "data": clean_doc(doc)}), 201
 
 @app.route('/api/donations/<donation_id>', methods=['DELETE'])
@@ -626,19 +667,31 @@ def _send_otp_via_fast2sms(phone: str, otp: str):
         raise RuntimeError(f"Fast2SMS {err.code}: {detail}")
 
 
-def _send_otp_via_brevo(otp: str):
+def _get_admin_email() -> str:
+    return (
+        os.getenv("NOTIFY_EMAIL", "").strip()
+        or os.getenv("ADMIN_OTP_EMAIL", "").strip()
+        or os.getenv("SMTP_EMAIL", "").strip()
+        or "contact.sanmargabalaga@gmail.com"
+    )
+
+
+def _send_email_via_brevo(subject: str, text_body: str, to_email: str, reply_to: str = ""):
     api_key = os.getenv("BREVO_API_KEY", "").strip()
-    to_email = os.getenv("ADMIN_OTP_EMAIL", os.getenv("SMTP_EMAIL", "")).strip()
     sender_email = os.getenv("BREVO_SENDER_EMAIL", os.getenv("SMTP_EMAIL", to_email)).strip()
     if not (api_key and to_email and sender_email):
         return False, None
 
-    payload = json.dumps({
-        "sender": {"name": "Sanmarga Admin Portal", "email": sender_email},
+    body_dict = {
+        "sender": {"name": "Sanmarga Website", "email": sender_email},
         "to": [{"email": to_email}],
-        "subject": "Sanmarga Admin Portal - Password Reset OTP",
-        "textContent": f"Your Sanmarga Admin Portal OTP is: {otp}\n\nThis code is valid for 10 minutes."
-    }).encode("utf-8")
+        "subject": subject,
+        "textContent": text_body
+    }
+    if reply_to and "@" in reply_to:
+        body_dict["replyTo"] = {"email": reply_to}
+
+    payload = json.dumps(body_dict).encode("utf-8")
     req = urllib.request.Request("https://api.brevo.com/v3/smtp/email", data=payload, headers={
         "api-key": api_key,
         "Content-Type": "application/json",
@@ -656,18 +709,19 @@ def _send_otp_via_brevo(otp: str):
         raise RuntimeError(f"Brevo {err.code}: {detail}")
 
 
-def _send_otp_via_smtp(otp: str):
+def _send_email_via_smtp(subject: str, text_body: str, to_email: str, reply_to: str = ""):
     smtp_email = os.getenv("SMTP_EMAIL", "").strip()
     smtp_pass = os.getenv("SMTP_APP_PASSWORD", "").strip()
-    to_email = os.getenv("ADMIN_OTP_EMAIL", smtp_email).strip()
     if not (smtp_email and smtp_pass and to_email):
         return False, None
 
     msg = EmailMessage()
-    msg["Subject"] = "Sanmarga Admin Portal - Password Reset OTP"
+    msg["Subject"] = subject
     msg["From"] = smtp_email
     msg["To"] = to_email
-    msg.set_content(f"Your Sanmarga Admin Portal OTP is: {otp}\n\nThis code is valid for 10 minutes.")
+    if reply_to and "@" in reply_to:
+        msg["Reply-To"] = reply_to
+    msg.set_content(text_body)
 
     host = "smtp.gmail.com"
     context = ssl.create_default_context()
@@ -702,6 +756,41 @@ def _send_otp_via_smtp(otp: str):
         return True, "Email"
     except Exception as err:
         raise RuntimeError(f"SMTP blocked/unreachable ({last_smtp_err}; 587: {err})")
+
+
+def _notify_admin_async(subject: str, text_body: str, reply_to: str = ""):
+    """Send form/pledge notification email in the background without blocking the API response."""
+    to_email = _get_admin_email()
+
+    def _worker():
+        for sender in (
+            lambda: _send_email_via_brevo(subject, text_body, to_email, reply_to),
+            lambda: _send_email_via_smtp(subject, text_body, to_email, reply_to),
+        ):
+            try:
+                ok, _ = sender()
+                if ok:
+                    return
+            except Exception as err:
+                print(f"[Notify] Email delivery attempt failed: {err}")
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def _send_otp_via_brevo(otp: str):
+    return _send_email_via_brevo(
+        "Sanmarga Admin Portal - Password Reset OTP",
+        f"Your Sanmarga Admin Portal OTP is: {otp}\n\nThis code is valid for 10 minutes.",
+        _get_admin_email()
+    )
+
+
+def _send_otp_via_smtp(otp: str):
+    return _send_email_via_smtp(
+        "Sanmarga Admin Portal - Password Reset OTP",
+        f"Your Sanmarga Admin Portal OTP is: {otp}\n\nThis code is valid for 10 minutes.",
+        _get_admin_email()
+    )
 
 
 @app.route('/api/admin/forgot-password', methods=['POST'])
