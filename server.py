@@ -23,6 +23,7 @@ from datetime import datetime, timedelta
 from flask import Flask, request, jsonify, send_from_directory, send_file
 from flask_cors import CORS
 from dotenv import load_dotenv, set_key
+from werkzeug.security import generate_password_hash, check_password_hash
 
 from db import db_manager, clean_doc
 
@@ -32,8 +33,14 @@ load_dotenv()
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 PORT = int(os.getenv("PORT", 5500))
 
+ALLOWED_ORIGINS = [
+    "https://sanmargabalaga.org",
+    "https://www.sanmargabalaga.org",
+    "http://127.0.0.1:5500",
+    "http://localhost:5500",
+]
 app = Flask(__name__, static_folder=BASE_DIR)
-CORS(app)
+CORS(app, resources={r"/api/*": {"origins": ALLOWED_ORIGINS}})
 
 # -------------------------------------------------------------
 # SLIDING-WINDOW RATE LIMITER (Sized for Ballari District traffic)
@@ -379,17 +386,24 @@ def handle_donations():
     if request.method == 'POST':
         payload = request.get_json(silent=True) or {}
         new_id = payload.get("id") or ("DON-" + datetime.utcnow().strftime("%Y%m%d%H%M%S"))
-        amount = 0
-        try:
-            amount = float(payload.get("amount", 0))
-        except (ValueError, TypeError):
-            amount = 0
+        raw_amount = payload.get("amount", 0)
+        amount = 0.0
+        material_summary = ""
+        if isinstance(raw_amount, str) and raw_amount.strip().lower().startswith("material:"):
+            material_summary = raw_amount.strip()
+        else:
+            try:
+                amount = float(raw_amount)
+            except (ValueError, TypeError):
+                amount = 0.0
 
         doc = {
             "id": new_id,
             "name": payload.get("name", "").strip(),
             "contact": payload.get("contact", "").strip(),
             "amount": amount,
+            "pledgeType": "material" if material_summary else "financial",
+            "materialSummary": material_summary,
             "cause": payload.get("cause", "General").strip(),
             "mode": payload.get("mode", "UPI").strip(),
             "date": payload.get("date") or datetime.utcnow().strftime("%Y-%m-%d"),
@@ -479,6 +493,16 @@ def handle_stats():
 # -------------------------------------------------------------
 # ADMIN AUTH API
 # -------------------------------------------------------------
+def _verify_password(stored_pw: str, candidate_pw: str) -> tuple[bool, bool]:
+    """Verify password against Werkzeug hash or legacy plaintext; returns (matched, needs_upgrade)."""
+    if not stored_pw or not candidate_pw:
+        return False, False
+    if stored_pw.startswith(("scrypt:", "pbkdf2:")):
+        return check_password_hash(stored_pw, candidate_pw), False
+    matched = hmac.compare_digest(stored_pw, candidate_pw)
+    return matched, matched
+
+
 @app.route('/api/admin/login', methods=['POST'])
 def admin_login():
     data = request.get_json(silent=True) or {}
@@ -487,13 +511,20 @@ def admin_login():
 
     if db_manager.is_connected:
         user = db_manager.db.admin_users.find_one({"username": username})
-        if user and user.get("password") == password:
-            return jsonify({"success": True, "username": username, "source": "mongodb", "token": _issue_admin_token(username)})
+        if user:
+            matched, needs_upgrade = _verify_password(user.get("password", ""), password)
+            if matched:
+                if needs_upgrade:
+                    db_manager.db.admin_users.update_one(
+                        {"_id": user["_id"]},
+                        {"$set": {"password": generate_password_hash(password), "updatedAt": datetime.utcnow().isoformat()}}
+                    )
+                return jsonify({"success": True, "username": username, "source": "mongodb", "token": _issue_admin_token(username)})
     else:
         # Fallback: check localStorage-persisted creds via env
         env_user = os.getenv("ADMIN_USERNAME", "sanmarga")
         env_pass = os.getenv("ADMIN_PASSWORD", "Sanmarga@2024")
-        if username == env_user and password == env_pass:
+        if username == env_user and _verify_password(env_pass, password)[0]:
             return jsonify({"success": True, "username": username, "source": "local_default", "token": _issue_admin_token(username)})
 
     return jsonify({"success": False, "error": "Invalid username or password"}), 401
@@ -530,11 +561,12 @@ def admin_setup():
             if reset_token != env_token:
                 return jsonify({"success": False, "error": "Invalid reset token"}), 403
 
+        hashed_pw = generate_password_hash(new_password)
         if db_manager.is_connected:
             db_manager.db.admin_users.delete_many({})
             db_manager.db.admin_users.insert_one({
                 "username": new_username,
-                "password": new_password,
+                "password": hashed_pw,
                 "updatedAt": datetime.utcnow().isoformat()
             })
 
@@ -542,7 +574,7 @@ def admin_setup():
         env_path = os.path.join(BASE_DIR, ".env")
         try:
             set_key(env_path, "ADMIN_USERNAME", new_username)
-            set_key(env_path, "ADMIN_PASSWORD", new_password)
+            set_key(env_path, "ADMIN_PASSWORD", hashed_pw)
         except Exception as e:
             print(f"[Setup] Could not write .env: {e}")
 
@@ -558,18 +590,19 @@ def change_admin_creds():
     if not new_username or not new_password:
         return jsonify({"success": False, "error": "Username and password cannot be empty"}), 400
 
+    hashed_pw = generate_password_hash(new_password)
     if db_manager.is_connected:
         db_manager.db.admin_users.delete_many({})
         db_manager.db.admin_users.insert_one({
             "username": new_username,
-            "password": new_password,
+            "password": hashed_pw,
             "updatedAt": datetime.utcnow().isoformat()
         })
 
     env_path = os.path.join(BASE_DIR, ".env")
     try:
         set_key(env_path, "ADMIN_USERNAME", new_username)
-        set_key(env_path, "ADMIN_PASSWORD", new_password)
+        set_key(env_path, "ADMIN_PASSWORD", hashed_pw)
     except Exception:
         pass
 
@@ -903,18 +936,19 @@ def admin_reset_with_otp():
         db_manager.db.admin_otps.update_one({"_id": "active_reset"}, {"$inc": {"attempts": 1}})
         return jsonify({"success": False, "error": "Incorrect OTP. Please try again."}), 401
 
+    hashed_pw = generate_password_hash(new_password)
     db_manager.db.admin_otps.delete_one({"_id": "active_reset"})
     db_manager.db.admin_users.delete_many({})
     db_manager.db.admin_users.insert_one({
         "username": new_username,
-        "password": new_password,
+        "password": hashed_pw,
         "updatedAt": datetime.utcnow().isoformat()
     })
 
     env_path = os.path.join(BASE_DIR, ".env")
     try:
         set_key(env_path, "ADMIN_USERNAME", new_username)
-        set_key(env_path, "ADMIN_PASSWORD", new_password)
+        set_key(env_path, "ADMIN_PASSWORD", hashed_pw)
     except Exception:
         pass
 

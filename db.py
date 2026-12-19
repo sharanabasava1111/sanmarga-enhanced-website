@@ -8,6 +8,7 @@ from datetime import datetime
 from dotenv import load_dotenv
 from pymongo import MongoClient
 from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError
+from werkzeug.security import generate_password_hash
 
 # Load environment variables
 load_dotenv()
@@ -122,7 +123,7 @@ class DatabaseManager:
         if force or self.db.admin_users.count_documents({}) == 0:
             self.db.admin_users.update_one(
                 {"username": "admin"},
-                {"$setOnInsert": {"username": "admin", "password": "admin@sanmarga", "updatedAt": datetime.utcnow().isoformat()}},
+                {"$setOnInsert": {"username": "admin", "password": generate_password_hash("admin@sanmarga"), "updatedAt": datetime.utcnow().isoformat()}},
                 upsert=True
             )
 

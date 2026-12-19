@@ -453,7 +453,7 @@ if (contactModal) {
 // Modal Form Submission
 const modalContactForm = document.querySelector('#modalContactForm');
 if (modalContactForm) {
-  modalContactForm.addEventListener('submit', (event) => {
+  modalContactForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const status = document.querySelector('#modalFormStatus');
     if (!modalContactForm.checkValidity()) {
@@ -477,11 +477,19 @@ if (modalContactForm) {
 
     // Save to MongoDB via REST API
     try {
-      fetch('/api/enquiries', {
+      const resp = await fetch('/api/enquiries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newEnquiry)
-      }).catch((e) => console.log('MongoDB server offline, stored locally:', e));
+      });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        if (resp.status === 429) {
+          status.style.color = '#c92a2a';
+          status.textContent = errData.error || 'Too many requests. Please wait a moment and try again.';
+          return;
+        }
+      }
     } catch (err) {
       console.warn('Network error pushing enquiry to MongoDB:', err);
     }
@@ -508,7 +516,7 @@ if (modalContactForm) {
 // Volunteer Google Form Application Submission
 const volunteerGForm = document.querySelector('#volunteerGFormApply');
 if (volunteerGForm) {
-  volunteerGForm.addEventListener('submit', (e) => {
+  volunteerGForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const status = document.querySelector('#vFormStatus');
     const name = document.querySelector('#vName')?.value.trim();
@@ -528,11 +536,19 @@ if (volunteerGForm) {
 
     // Save to MongoDB via REST API
     try {
-      fetch('/api/volunteers', {
+      const resp = await fetch('/api/volunteers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newVolunteer)
-      }).catch((e) => console.log('MongoDB server offline, stored locally:', e));
+      });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        if (resp.status === 429) {
+          status.style.color = '#c92a2a';
+          status.textContent = errData.error || 'Too many requests. Please wait a moment and try again.';
+          return;
+        }
+      }
     } catch (err) {
       console.warn('Network error pushing volunteer to MongoDB:', err);
     }
