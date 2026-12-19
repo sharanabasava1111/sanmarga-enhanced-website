@@ -1743,4 +1743,13 @@ body.modal-open { overflow: hidden; }
   font-weight: 800;
   color: var(--ink);
 }
+.founder-photo {
+  width: 100%;
+  height: 210px;
+  object-fit: cover;
+  object-position: center 15%;
+  border-radius: 0.75rem;
+  margin-bottom: 0.85rem;
+  border: 2px solid rgba(246, 179, 61, 0.45);
+}
 
