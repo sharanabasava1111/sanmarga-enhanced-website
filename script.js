@@ -249,8 +249,11 @@ document.addEventListener('click', (e) => {
 });
 
 const introStage = document.getElementById('sgbIntroStage');
-if (introStage) {
-  const onScrollIntro = () => {
+const onScrollPage = () => {
+  if (page === 'home') {
+    document.body.classList.toggle('sgb-nav-visible', window.scrollY > 90);
+  }
+  if (introStage) {
     const y = Math.min(window.scrollY, 280);
     const progress = y / 280;
     const logoWrap = introStage.querySelector('.sgb-intro-logo-wrap');
@@ -258,9 +261,10 @@ if (introStage) {
       logoWrap.style.transform = `scale(${1 - progress * 0.22}) translateY(${-progress * 18}px)`;
       logoWrap.style.opacity = String(1 - progress * 0.35);
     }
-  };
-  window.addEventListener('scroll', onScrollIntro, { passive: true });
-}
+  }
+};
+window.addEventListener('scroll', onScrollPage, { passive: true });
+onScrollPage();
 
 const revealEls = document.querySelectorAll('.sgb-reveal');
 if (revealEls.length > 0 && 'IntersectionObserver' in window) {
