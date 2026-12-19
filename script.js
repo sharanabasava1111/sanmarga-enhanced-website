@@ -49,6 +49,9 @@ if (header) {
         </div>
       </nav>
       <div class="nav-actions">
+        <a class="icon-button nav-instagram" href="https://www.instagram.com/sanmarga_geleyara_balaga?obrf=cXNydWpjbjBoNXZ5" target="_blank" rel="noopener noreferrer" aria-label="Official Instagram" title="Instagram @sanmarga_geleyara_balaga">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+        </a>
         <button class="icon-button language-button" id="languageButton" type="button" aria-label="Change language">ಕನ್ನಡ</button>
         <button class="icon-button" id="themeButton" type="button" aria-label="Change colour theme">☼</button>
         <a class="button nav-donate" href="donate.html" data-en="Donate" data-kn="ದೇಣಿಗೆ ನೀಡಿ">Donate</a>
@@ -177,7 +180,7 @@ function applyLanguage(nextLanguage) {
   language = nextLanguage;
   try {
     localStorage.setItem('sgb-language', language);
-  } catch (e) {}
+  } catch (e) { }
   root.lang = language === 'kn' ? 'kn' : 'en';
   document.querySelectorAll('[data-en][data-kn]').forEach((element) => {
     const val = element.dataset[language];
@@ -221,8 +224,61 @@ applyLanguage(language);
 applyTheme(localStorage.getItem('sgb-theme') || 'light');
 document.querySelector('#year').textContent = new Date().getFullYear();
 
-document.querySelector('#languageButton').addEventListener('click', () => applyLanguage(language === 'en' ? 'kn' : 'en'));
-document.querySelector('#themeButton').addEventListener('click', () => applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark'));
+function triggerToggleAnim(el) {
+  if (!el) return;
+  el.classList.remove('sgb-toggle-pop');
+  void el.offsetWidth;
+  el.classList.add('sgb-toggle-pop');
+}
+
+document.querySelector('#languageButton').addEventListener('click', (e) => {
+  triggerToggleAnim(e.currentTarget);
+  document.body.classList.add('sgb-lang-switching');
+  applyLanguage(language === 'en' ? 'kn' : 'en');
+  setTimeout(() => document.body.classList.remove('sgb-lang-switching'), 260);
+});
+document.querySelector('#themeButton').addEventListener('click', (e) => {
+  triggerToggleAnim(e.currentTarget);
+  applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+});
+
+// Animate all interactive toggles & scroll reveals
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('.icon-button, .faq-question, .gallery-button, .hero-dot, .donation-type-btn');
+  if (btn) triggerToggleAnim(btn);
+});
+
+const introStage = document.getElementById('sgbIntroStage');
+if (introStage) {
+  const onScrollIntro = () => {
+    const y = Math.min(window.scrollY, 280);
+    const progress = y / 280;
+    const logoWrap = introStage.querySelector('.sgb-intro-logo-wrap');
+    if (logoWrap) {
+      logoWrap.style.transform = `scale(${1 - progress * 0.22}) translateY(${-progress * 18}px)`;
+      logoWrap.style.opacity = String(1 - progress * 0.35);
+    }
+  };
+  window.addEventListener('scroll', onScrollIntro, { passive: true });
+}
+
+const revealEls = document.querySelectorAll('.sgb-reveal');
+if (revealEls.length > 0 && 'IntersectionObserver' in window) {
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          io.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.12 }
+  );
+  revealEls.forEach((el) => io.observe(el));
+} else {
+  revealEls.forEach((el) => el.classList.add('is-visible'));
+}
 
 const menuButton = document.querySelector('#menuButton');
 const mobileNav = document.querySelector('#mobileNav');
@@ -438,8 +494,8 @@ if (modalContactForm) {
     }
     modalContactForm.reset();
     status.style.color = '#108060';
-    status.innerHTML = language === 'kn' 
-      ? 'ಧನ್ಯವಾದಗಳು! ನಿಮ್ಮ ವಿಚಾರಣೆಯನ್ನು ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ನಮ್ಮ ತಂಡವು ಶೀಘ್ರದಲ್ಲೇ ನಿಮ್ಮನ್ನು ಸಂಪರ್ಕಿಸುತ್ತದೆ.' 
+    status.innerHTML = language === 'kn'
+      ? 'ಧನ್ಯವಾದಗಳು! ನಿಮ್ಮ ವಿಚಾರಣೆಯನ್ನು ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ನಮ್ಮ ತಂಡವು ಶೀಘ್ರದಲ್ಲೇ ನಿಮ್ಮನ್ನು ಸಂಪರ್ಕಿಸುತ್ತದೆ.'
       : 'Thank you! Your enquiry has been received. Our team will get back to you soon.';
     setTimeout(() => {
       closeContactModal();
