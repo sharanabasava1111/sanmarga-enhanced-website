@@ -283,12 +283,32 @@ if (revealEls.length > 0 && 'IntersectionObserver' in window) {
 
 const menuButton = document.querySelector('#menuButton');
 const mobileNav = document.querySelector('#mobileNav');
-menuButton.addEventListener('click', () => {
-  const isOpen = mobileNav.classList.toggle('open');
-  menuButton.setAttribute('aria-expanded', String(isOpen));
-  document.body.classList.toggle('menu-open', isOpen);
-});
-mobileNav.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => { mobileNav.classList.remove('open'); document.body.classList.remove('menu-open'); }));
+function closeMobileMenu() {
+  if (!mobileNav || !menuButton) return;
+  mobileNav.classList.remove('open');
+  menuButton.setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('menu-open');
+}
+if (menuButton && mobileNav) {
+  menuButton.addEventListener('click', () => {
+    const isOpen = mobileNav.classList.toggle('open');
+    menuButton.setAttribute('aria-expanded', String(isOpen));
+    document.body.classList.toggle('menu-open', isOpen);
+    if (isOpen && header) {
+      const topOffset = Math.max(56, Math.round(header.getBoundingClientRect().bottom));
+      mobileNav.style.top = topOffset + 'px';
+      mobileNav.style.height = `calc(100dvh - ${topOffset}px)`;
+      mobileNav.style.maxHeight = `calc(100dvh - ${topOffset}px)`;
+    }
+  });
+  mobileNav.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMobileMenu));
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && mobileNav.classList.contains('open')) closeMobileMenu();
+  });
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 960 && mobileNav.classList.contains('open')) closeMobileMenu();
+  });
+}
 window.addEventListener('scroll', () => header.classList.toggle('scrolled', window.scrollY > 10), { passive: true });
 
 // Dynamic Impact Stats from Admin

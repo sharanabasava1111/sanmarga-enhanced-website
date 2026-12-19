@@ -10,7 +10,7 @@
     /* Visual Cards with AI Artwork & Animations */
     .donate-ways-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
       gap: 1.6rem;
       margin-bottom: 3.5rem;
     }
@@ -161,8 +161,17 @@
     .donation-type-btn:hover {
       background: rgba(246, 179, 61, 0.15);
       border-color: var(--saffron);
-      color: var(--saffron);
+      color: var(--ink);
       transform: translateY(-2px);
+    }
+    @media (max-width: 560px) {
+      .donation-type-nav {
+        grid-template-columns: 1fr;
+      }
+      .donation-type-btn {
+        font-size: .96rem;
+        padding: .85rem 1rem;
+      }
     }
     .donation-type-btn.active {
       background: var(--saffron) !important;
