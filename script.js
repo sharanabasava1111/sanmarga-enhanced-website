@@ -250,9 +250,6 @@ document.addEventListener('click', (e) => {
 
 const introStage = document.getElementById('sgbIntroStage');
 const onScrollPage = () => {
-  if (page === 'home') {
-    document.body.classList.toggle('sgb-nav-visible', window.scrollY > 90);
-  }
   if (introStage) {
     const y = Math.min(window.scrollY, 280);
     const progress = y / 280;
